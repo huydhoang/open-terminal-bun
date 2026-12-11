@@ -11,15 +11,45 @@ Dark. Dense. Keyboard‑driven. Zero paid API keys, zero subscriptions.
 [![No API Key Required](https://img.shields.io/badge/data-no%20API%20key%20required-brightgreen)](#data-sources)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-ff69b4.svg)](#contributing)
 
-<a href="https://trendshift.io/repositories/215916?utm_source=trendshift-badge&utm_medium=badge&utm_campaign=badge-trendshift-215916" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/215916/daily?language=TypeScript" alt="ErTasselli%2FOpenTerminal | Trendshift" width="250" height="55"/></a>
+[![Fork of ErTasselli/OpenTerminal](https://img.shields.io/badge/fork-ErTasselli%2FOpenTerminal-blue)](https://github.com/ErTasselli/OpenTerminal)
 
 <br/>
 
 <img src="docs/screenshots/dashboard.png" alt="OpenTerminal dashboard — live chart, quote panel, watchlist, news and macro indexes" width="100%" />
 
-<sub>⭐ If this is useful to you, consider starring the repo — it genuinely helps other people find it.</sub>
+<sub>⭐ If this fork is useful to you, consider starring this repository.</sub>
 
 </div>
+
+<br/>
+
+> **Hard fork notice**
+>
+> This repository is a hard fork of [ErTasselli/OpenTerminal](https://github.com/ErTasselli/OpenTerminal).
+> It is independently maintained and developed. Features, APIs, behavior and deployment targets may
+> diverge from upstream over time. This fork is not affiliated with or endorsed by the upstream maintainers.
+
+## 🔀 Fork differences
+
+This fork keeps the terminal's widgets and public-data behavior, but rebuilds the application around a
+single **Bun + Nitro** process and a **clean onion architecture**. The first row is the core migration;
+the rest are its consequences.
+
+| Area | Upstream ErTasselli/OpenTerminal | This fork |
+|---|---|---|
+| **Core migration (speed + architecture)** | Next.js 15 + Express on Node.js | **Bun + Nitro + Vite** — one app on one port, Bun runtime, faster dev and build loop |
+| **Architecture** | Route/provider-centric server | **Clean onion**: domain → application → infrastructure/http → Nitro routes; one composition root; dependency rule enforced by a test |
+| **Dev workflow** | Two processes: web `:3000` + API `:4000` | One `bun run dev` on `:3000` (Vite + Nitro) |
+| **Client** | Next.js App Router + React 19 | Vite SPA + React 19 |
+| **API layer** | Express routers | Nitro file-based routes + H3 handlers |
+| **Persistence** | `better-sqlite3` | `bun:sqlite` (WAL mode) behind a `PortfolioRepository` port |
+| **Security model** | Web proxy + shared API key file | Same-origin app; no proxy or browser-held secret; per-IP rate limits; AI key stays server-side |
+| **Tests** | Vitest | `bun test` |
+| **Docker** | Separate web/API images | One multi-stage Bun image + Compose with a SQLite volume |
+| **Deployment** | Next.js frontend + separate Express API | Single Bun/Nitro service, local/Docker-first |
+| **Data providers** | Nasdaq, Yahoo, Stooq, TradingView, FRED, ECB, CoinGecko, Binance, RSS, FINRA, SEC EDGAR | Preserved, moved behind application resolver ports |
+| **Feature set** | Baseline terminal widgets | Same widgets today; future features may differ |
+| **AI assistant** | Optional Anthropic | Same optional assistant via an `AiChat` port |
 
 <br/>
 
