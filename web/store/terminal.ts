@@ -1,5 +1,3 @@
-"use client";
-
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { normalizeSymbol } from "../lib/symbol";
@@ -28,7 +26,7 @@ export type WidgetInstance = {
   linked: boolean; // follows the globally active symbol
 };
 
-export type LayoutItem = { i: string; x: number; y: number; w: number; h: number };
+type LayoutItem = { i: string; x: number; y: number; w: number; h: number };
 
 type TerminalState = {
   activeSymbol: string;

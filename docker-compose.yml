@@ -1,41 +1,27 @@
 services:
-  api:
+  terminal:
     build:
       context: .
-      dockerfile: server/Dockerfile
-    # Bound to localhost by default: only this machine can reach the API.
-    # To expose it on your network/internet, bind wider here AND set API_KEY
-    # below explicitly (otherwise a fresh key is generated per container).
-    ports:
-      - "127.0.0.1:4000:4000"
-    environment:
-      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
-      - API_KEY=${API_KEY:-}
-      - API_HOST=0.0.0.0 # safe: still only published to 127.0.0.1 above
-      - WEB_ORIGIN=${WEB_ORIGIN:-http://localhost:3000}
-      - DATA_DIR=/app/data
-      # Leave unset unless you put your own trusted reverse proxy in front of
-      # the web service (see README > Security defaults) — otherwise a caller
-      # could forge X-Forwarded-For to dodge the /api/ai rate limit.
-      - TRUST_PROXY=${TRUST_PROXY:-}
-    volumes:
-      - terminal-data:/app/data
-    restart: unless-stopped
-
-  web:
-    build:
-      context: .
-      dockerfile: web/Dockerfile
+      dockerfile: Dockerfile
+    # Bound to localhost by default: only this machine can reach the terminal.
+    # To expose it deliberately, change the host side of the mapping AND put a
+    # reverse proxy / authentication layer in front of it.
     ports:
       - "127.0.0.1:3000:3000"
     environment:
-      - API_URL=http://api:4000
-      - API_KEY=${API_KEY:-}
-      - API_KEY_FILE=/app/data/.api-key
+      - HOST=0.0.0.0
+      - PORT=3000
+      - DATA_DIR=/app/data
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - ANTHROPIC_BASE_URL=${ANTHROPIC_BASE_URL:-}
+      - ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-}
+      - SEC_EDGAR_CONTACT=${SEC_EDGAR_CONTACT:-}
+      - YAHOO_USER_AGENT=${YAHOO_USER_AGENT:-}
+      # Leave unset unless your own trusted reverse proxy overwrites
+      # X-Forwarded-For (see README > Security defaults).
+      - TRUST_PROXY=${TRUST_PROXY:-}
     volumes:
-      - terminal-data:/app/data:ro
-    depends_on:
-      - api
+      - terminal-data:/app/data
     restart: unless-stopped
 
 volumes:

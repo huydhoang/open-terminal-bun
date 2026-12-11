@@ -6,7 +6,7 @@
 
 Dark. Dense. Keyboard‑driven. Zero paid API keys, zero subscriptions.
 
-[![Stack](https://img.shields.io/badge/stack-Next.js%20%2B%20Express%20%2B%20TypeScript-orange)](#tech-stack)
+[![Stack](https://img.shields.io/badge/stack-Bun%20%2B%20Nitro%20%2B%20React-orange)](#tech-stack)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](#license)
 [![No API Key Required](https://img.shields.io/badge/data-no%20API%20key%20required-brightgreen)](#data-sources)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-ff69b4.svg)](#contributing)
@@ -29,7 +29,7 @@ Real trading terminals cost **$2,000+ a month**. Most retail dashboards either l
 
 OpenTerminal takes a different approach: it stitches together several **free, publicly documented (or reverse‑engineered but widely used) market data endpoints** — the same ones that power major finance sites' own front ends — into one fast, keyboard‑first, widget‑based dashboard that runs entirely on your machine. Every data endpoint has an automatic fallback chain, so a single provider hiccup never takes the whole app down.
 
-No signup. No credit card. No rate‑limited demo tier. Clone it, `npm install`, and you have a live terminal in under a minute.
+No signup. No credit card. No rate‑limited demo tier. Clone it, `bun install`, and you have a live terminal in under a minute.
 
 <br/>
 
@@ -108,7 +108,7 @@ No paid API, no keys, and no single point of failure — every endpoint has a fa
 | Earnings calendar (next/last date, EPS estimate) | TradingView scanner API | — |
 | Earnings history (forecast vs. actual, surprise %) | Nasdaq earnings‑surprise API | — |
 
-> ⚠️ These are public endpoints, not officially licensed data feeds — treat prices as delayed/indicative, not execution‑grade. See [`server/src/providers/`](server/src/providers) — each provider is a small, isolated module, so swapping or adding a data source is a 30‑minute job.
+> ⚠️ These are public endpoints, not officially licensed data feeds — treat prices as delayed/indicative, not execution‑grade. See [`server/infrastructure/providers/`](server/infrastructure/providers) — each provider is a small, isolated module, so swapping or adding a data source is a 30‑minute job.
 
 <br/>
 
@@ -117,20 +117,20 @@ No paid API, no keys, and no single point of failure — every endpoint has a fa
 ```bash
 git clone https://github.com/ErTasselli/openterminal.git
 cd openterminal
-npm install
-npm run dev
+bun install
+bun run dev
 ```
 
 - Web UI → **http://localhost:3000**
-- API health → **http://localhost:4000/api/status**
+- API health → **http://localhost:3000/api/status**
 
-That's it — no `.env` file required to get a fully working terminal.
+That's it — no `.env` file required to get a fully working terminal. The UI and API are served by one Bun + Nitro process.
 
 ### Optional: AI assistant
 
 ```bash
 export ANTHROPIC_API_KEY=sk-ant-...
-npm run dev
+bun run dev
 ```
 
 Without a key, everything else still works — the AI widget just shows a friendly "unavailable" message instead of failing.
@@ -142,10 +142,12 @@ Two optional knobs for the assistant, both standard for the Anthropic SDK:
 
 ### Security defaults
 
-- The API binds to `127.0.0.1` and only accepts browser requests from `http://localhost:3000` by default — nothing else on your network can reach it out of the box.
-- The portfolio and AI endpoints require a shared secret. If you don't set `API_KEY` yourself, the API generates one on first run and saves it to `data/.api-key`; the bundled web app reads that file automatically, so local dev stays zero-config.
-- To expose this beyond your own machine, set `API_HOST=0.0.0.0`, `API_KEY=<a-strong-secret>` (on both the api and web processes), and `WEB_ORIGIN=<your actual origin>` explicitly. Don't do this without also keeping dependencies patched — see [Known limitations](#known-limitations) below.
-- The `/api/ai` rate limit (10 req/min) keys on `req.ip`. Calls made through the bundled web proxy all arrive from that proxy's own address, so by default every caller sharing it shares one bucket. If you're serving more than one real user through it, set `TRUST_PROXY=1` on the api process **only if** you also run your own reverse proxy in front of the web service that sets `X-Forwarded-For` from the real client and doesn't let visitors set it themselves — otherwise a caller can forge that header to dodge the limit.
+- The UI and API are one process. On localhost, run `bun run dev`; it binds to `http://localhost:3000`. The Docker Compose file publishes that port on `127.0.0.1` only, so nothing else on your network can reach it out of the box.
+- The UI and API share one origin, so there is no separate proxy or browser-held secret.
+- API routes are rate-limited per caller: market data 600 req/min, portfolio 240 req/min, AI 10 req/min. The AI key stays server-side; without `ANTHROPIC_API_KEY` the AI widget reports that the assistant is unavailable.
+- Portfolio data lives in `data/terminal.db` (WAL mode). In Docker it lives in the `terminal-data` volume. Treat that file as private.
+- To expose the terminal beyond your own machine, change the host side of the Compose port mapping and put an authenticated TLS reverse proxy in front of it. Set `TRUST_PROXY=1` **only** when that proxy overwrites `X-Forwarded-For` itself — otherwise a caller can forge the header to dodge the rate limit.
+- `SEC_EDGAR_CONTACT` should be set to your own email if you expect to hit SEC EDGAR from a shared deployment; the SEC uses it to contact the operator if traffic misbehaves.
 
 <br/>
 
@@ -155,7 +157,9 @@ Two optional knobs for the assistant, both standard for the Anthropic SDK:
 docker compose up --build
 ```
 
-Portfolio data persists in the `terminal-data` volume (SQLite, WAL mode). Ports are published on `127.0.0.1` only by default; see [Security defaults](#security-defaults) to expose it deliberately.
+One container serves both the UI and the API on **http://localhost:3000**. Portfolio data persists in the `terminal-data` volume (SQLite, WAL mode). Ports are published on `127.0.0.1` only by default; see [Security defaults](#security-defaults) to expose it deliberately.
+
+The image is a two-stage Bun build: `bun run build` produces `.output/`, and the runtime image runs `.output/server/index.mjs` with Bun. No Node.js runtime is required.
 
 <br/>
 
@@ -163,31 +167,54 @@ Portfolio data persists in the `terminal-data` volume (SQLite, WAL mode). Ports 
 
 | Layer | Stack |
 |---|---|
-| Frontend | Next.js 15 · React 19 · TypeScript · Tailwind CSS 4 · Zustand · TanStack Query |
+| Frontend | React 19 · TypeScript · Tailwind CSS 4 · Zustand · TanStack Query · Vite |
 | Charts | `lightweight-charts` (candles/indicators) · D3 (heatmap treemap) · Recharts (yield curve) |
-| Backend | Node.js · Express · TypeScript |
-| Database | SQLite (`better-sqlite3`, WAL mode) |
+| Backend | Bun · Nitro · TypeScript |
+| Database | SQLite via `bun:sqlite` (WAL mode) |
 | AI | Anthropic Claude (optional) |
 
 <br/>
 
+## 🧅 Architecture
+
+The server is a clean/onion codebase. Dependencies only point inward:
+
+```
+routes/http → application → domain
+infrastructure → application → domain
+```
+
+- **`server/domain/`** — entities and pure business rules (`Quote`, `Candle`, `Portfolio`, position math, screener filtering, recap narrative). No Nitro, no SQLite, no `fetch`.
+- **`server/application/`** — use cases (`GetQuotes`, `GetHistory`, `GetRecap`, portfolio flows) and the ports they need (`Cache`, `ProviderHealth`, `AiChat`, market resolvers, `PortfolioRepository`).
+- **`server/infrastructure/`** — adapters: public market-data providers, the in-memory TTL/stale cache, Bun SQLite persistence, and the Anthropic client.
+- **`server/http/`** — presentation helpers: rate limiting, validation, HTTP error mapping.
+- **`server/routes/api/`** — thin Nitro route handlers. They parse input and call a use case; no business logic lives here.
+- **`server/composition-root.ts`** — the only place that constructs concrete adapters and wires them into use cases.
+
+`server/architecture.test.ts` enforces the dependency rule (domain/application may not import infrastructure or frameworks). The UI is a client-only Vite SPA; there is no server-rendering layer or separate API proxy.
+
 ## 📁 Project structure
 
 ```
-├── server/                  # Express + TypeScript API
-│   └── src/
-│       ├── providers/       # nasdaq, tradingview, yahoo, stooq, fred, econcalendar, coingecko, binance, news
-│       ├── routes/          # market, portfolio, ai
-│       ├── cache.ts         # TTL cache with stale-while-revalidate fallback
-│       └── db.ts            # SQLite (better-sqlite3, WAL)
-└── web/                      # Next.js 15 + React 19 + Tailwind 4
-    ├── components/           # TopBar, Sidebar, Workspace, CommandPalette
-    ├── components/widgets/   # Chart, Quote, Watchlist, News, Screener, Heatmap, Crypto, Options, Macro, Portfolio, Calendar, AI
-    ├── lib/                  # API client, technical indicators
-    └── store/                # Zustand store (workspace layout, persisted)
+├── server/
+│   ├── domain/              # entities + pure business rules
+│   ├── application/         # use cases + ports
+│   ├── infrastructure/      # providers, cache, SQLite, Anthropic
+│   ├── http/                # rate limit, validation, error mapping
+│   ├── routes/api/          # Nitro route handlers (thin)
+│   └── composition-root.ts  # dependency wiring
+├── web/                     # React 19 + Vite SPA
+│   ├── components/          # TopBar, Sidebar, Workspace, CommandPalette
+│   ├── components/widgets/  # Chart, Quote, Watchlist, News, Screener, Heatmap, Crypto, Options, Macro, Portfolio, Calendar, AI
+│   ├── lib/                 # API client, technical indicators
+│   └── store/               # Zustand store (workspace layout, persisted)
+├── index.html               # Vite entry + Nitro renderer template
+├── nitro.config.ts
+├── vite.config.ts
+└── Dockerfile               # Bun build + Bun runtime
 ```
 
-Run tests with `npm test` (Vitest, no network calls). CI runs on every push — see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+Run tests with `bun test` (Bun's test runner, no network calls). CI runs on pushes to `main` and on pull requests — see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 <br/>
 
@@ -196,7 +223,7 @@ Run tests with `npm test` (Vitest, no network calls). CI runs on every push — 
 - [ ] Chart drawing tools & multi‑asset comparison overlay
 - [ ] Black‑Scholes Greeks on the options chain
 - [ ] Price alerts with desktop notifications
-- [ ] PostgreSQL as an alternative to SQLite
+- [ ] Pluggable persistence adapter (PostgreSQL / libSQL) behind `PortfolioRepository`
 
 Have an idea? [Open an issue](../../issues) — contributions are very welcome.
 
@@ -205,8 +232,8 @@ Have an idea? [Open an issue](../../issues) — contributions are very welcome.
 ## 🤝 Contributing
 
 Pull requests are welcome, especially:
-- New or more resilient data providers (`server/src/providers/`)
-- New widgets (`web/components/widgets/`)
+- New or more resilient data providers (`server/infrastructure/providers/`)
+- New use cases (`server/application/`) and widgets (`web/components/widgets/`)
 - Bug fixes and UI polish
 
 Please open an issue first for anything non‑trivial so we can align on approach before you invest the time.
@@ -215,8 +242,9 @@ Please open an issue first for anything non‑trivial so we can align on approac
 
 ## Known limitations
 
-- `npm audit` still flags two dependency advisories this project doesn't force-fix: `fast-xml-parser`'s XMLBuilder injection (moderate) doesn't apply here — only `XMLParser` is used, never `XMLBuilder` — and `postcss`'s high-severity issue is bundled inside Next.js itself, only resolved by a Next 16 major upgrade. Both are tracked, neither is silently ignored.
-- If you deploy behind a reverse proxy or load balancer, set `API_HOST`/`WEB_ORIGIN` to match, and terminate TLS in front of it — this project doesn't handle HTTPS itself.
+- `fast-xml-parser` still carries an XMLBuilder advisory. It doesn't apply here — only `XMLParser` is used, never `XMLBuilder` — but keep the dependency patched.
+- SQLite is a single-process store, appropriate for localhost and the bundled Docker setup. Scaling to multiple app instances would need the `PortfolioRepository` adapter swapped for a network database.
+- This project doesn't handle HTTPS itself. If you expose it behind a reverse proxy, terminate TLS there and set `TRUST_PROXY=1` only when that proxy overwrites `X-Forwarded-For`.
 
 <br/>
 

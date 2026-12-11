@@ -1,9 +1,7 @@
-"use client";
-
 import { useEffect, useRef, useState } from "react";
 
 /** True for a brief moment whenever `value` changes from its previous value. */
-export function useFlash(value: string | number | null | undefined): boolean {
+function useFlash(value: string | number | null | undefined): boolean {
   const prev = useRef(value);
   const [flashing, setFlashing] = useState(false);
 
